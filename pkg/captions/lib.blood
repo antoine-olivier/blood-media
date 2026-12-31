@@ -1,0 +1,94 @@
+namespace captions
+
+priv const MS_PER_SECOND: i64 = 1_000
+priv const MS_PER_MINUTE: i64 = 60_000
+priv const MS_PER_HOUR: i64 = 3_600_000
+priv const ASCII_LF: u8 = 10
+priv const ASCII_CR: u8 = 13
+
+priv fn pad_two_digits(value: i64) -> str {
+    let clamped = if value < 0 { 0 } else { value }
+    if clamped < 10 { "0$clamped" } else { "$clamped" }
+}
+
+priv fn pad_three_digits(value: i64) -> str {
+    let clamped = if value < 0 { 0 } else { value }
+    if clamped < 10 { "00$clamped" } else if clamped < 100 { "0$clamped" } else { "$clamped" }
+}
+
+pub fn format_srt_ms(timestamp_ms: i64) -> str {
+    let clamped_ms = if timestamp_ms < 0 { 0 } else { timestamp_ms }
+    let hours = clamped_ms / MS_PER_HOUR
+    let after_hours_ms = clamped_ms % MS_PER_HOUR
+    let minutes = after_hours_ms / MS_PER_MINUTE
+    let after_minutes_ms = after_hours_ms % MS_PER_MINUTE
+    let seconds = after_minutes_ms / MS_PER_SECOND
+    let milliseconds = after_minutes_ms % MS_PER_SECOND
+    "${pad_two_digits(hours)}:${pad_two_digits(minutes)}:${pad_two_digits(seconds)},${pad_three_digits(milliseconds)}"
+}
+
+priv fn normalize_line_endings(text: str) -> str {
+    let normalized = "".clone()
+    let chunk_start: u64 = 0
+    let byte_index: u64 = 0
+    let text_len = text.len()
+    while byte_index < text_len {
+        let current_byte = text.byte(byte_index)
+        if current_byte == ASCII_CR {
+            if byte_index > chunk_start {
+                normalized.push(text[chunk_start..byte_index])
+            }
+            normalized.push("\n")
+            if byte_index + 1 < text_len && text.byte(byte_index + 1) == ASCII_LF {
+                chunk_start = byte_index + 2
+                byte_index += 2
+            } else {
+                chunk_start = byte_index + 1
+                byte_index += 1
+            }
+        } else {
+            byte_index += 1
+        }
+    }
+    if chunk_start < text_len {
+        normalized.push(text[chunk_start..text_len])
+    }
+    normalized
+}
+
+// Removes leading, trailing, and blank/whitespace-only lines so text cannot split an SRT cue.
+priv fn sanitize_cue_text(text: str) -> str {
+    let normalized = normalize_line_endings(text)
+    let sanitized = "".clone()
+    let line_count: u64 = 0
+    for raw_line in normalized.split("\n") {
+        if raw_line.trim().len() > 0 {
+            if line_count > 0 {
+                sanitized.push("\n")
+            }
+            sanitized.push(raw_line)
+            line_count += 1
+        }
+    }
+    sanitized
+}
+
+pub fn srt_cue(index: i64, start_ms: i64, end_ms: i64, text: str) -> str {
+    let cue_index = if index < 1 { 1 } else { index }
+    let clamped_start_ms = if start_ms < 0 { 0 } else { start_ms }
+    let clamped_end_ms = if end_ms < clamped_start_ms { clamped_start_ms } else { end_ms }
+    let start_timestamp = format_srt_ms(clamped_start_ms)
+    let end_timestamp = format_srt_ms(clamped_end_ms)
+    let sanitized_text = sanitize_cue_text(text)
+    "$cue_index\n$start_timestamp --> $end_timestamp\n$sanitized_text\n\n"
+}
+
+test "format srt timestamp and block blank-line cue injection" {
+    assert format_srt_ms(0) == "00:00:00,000"
+    assert format_srt_ms(3_661_234) == "01:01:01,234"
+    assert format_srt_ms(-50) == "00:00:00,000"
+    let cue = srt_cue(0, 2_000, 1_000, "\nLine1\n   \n2\r00:00:03,000 --> 00:00:04,000\n")
+    assert cue.starts_with("1\n00:00:02,000 --> 00:00:02,000\nLine1\n2\n")
+    assert !cue.contains("\n   \n")
+    assert cue.ends_with("\n\n")
+}

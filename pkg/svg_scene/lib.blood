@@ -1,0 +1,63 @@
+namespace svg_scene
+
+priv const ASCII_CONTROL_LIMIT: u8 = 32
+priv const ASCII_DOUBLE_QUOTE: u8 = 34
+priv const ASCII_AMPERSAND: u8 = 38
+priv const ASCII_APOSTROPHE: u8 = 39
+priv const ASCII_LESS_THAN: u8 = 60
+priv const ASCII_GREATER_THAN: u8 = 62
+
+// UTF-8-safe XML attribute escaping (strips control bytes < 0x20).
+pub fn escape_xml_attr(value: str) -> str {
+    let escaped = "".clone()
+    let chunk_start: u64 = 0
+    let byte_index: u64 = 0
+    let value_len = value.len()
+    while byte_index < value_len {
+        let current_byte = value.byte(byte_index)
+        if current_byte == ASCII_AMPERSAND || current_byte == ASCII_DOUBLE_QUOTE ||
+           current_byte == ASCII_APOSTROPHE || current_byte == ASCII_LESS_THAN ||
+           current_byte == ASCII_GREATER_THAN || current_byte < ASCII_CONTROL_LIMIT {
+            if byte_index > chunk_start {
+                escaped.push(value[chunk_start..byte_index])
+            }
+            if current_byte == ASCII_AMPERSAND { escaped.push("&amp;") }
+            else if current_byte == ASCII_DOUBLE_QUOTE { escaped.push("&quot;") }
+            else if current_byte == ASCII_APOSTROPHE { escaped.push("&apos;") }
+            else if current_byte == ASCII_LESS_THAN { escaped.push("&lt;") }
+            else if current_byte == ASCII_GREATER_THAN { escaped.push("&gt;") }
+            chunk_start = byte_index + 1
+        }
+        byte_index += 1
+    }
+    if chunk_start < value_len {
+        escaped.push(value[chunk_start..value_len])
+    }
+    escaped
+}
+
+pub fn svg_header(width: i64, height: i64) -> str {
+    let safe_width = if width < 0 { 0 } else { width }
+    let safe_height = if height < 0 { 0 } else { height }
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $safe_width $safe_height\" width=\"$safe_width\" height=\"$safe_height\">"
+}
+
+pub fn rect_elem(x: i64, y: i64, width: i64, height: i64, fill: str) -> str {
+    let safe_width = if width < 0 { 0 } else { width }
+    let safe_height = if height < 0 { 0 } else { height }
+    let escaped_fill = escape_xml_attr(fill)
+    "<rect x=\"$x\" y=\"$y\" width=\"$safe_width\" height=\"$safe_height\" fill=\"$escaped_fill\"/>"
+}
+
+pub fn svg_footer() -> str {
+    "</svg>"
+}
+
+test "svg escapes xml attributes and clamps negative sizes" {
+    let header = svg_header(-10, 1920)
+    assert header.contains("viewBox=\"0 0 0 1920\"")
+    let rect = rect_elem(0, 0, -5, 50, "\"/><script>alert(1)</script>")
+    assert !rect.contains("<script>")
+    assert rect.contains("&quot;/&gt;&lt;script&gt;")
+    assert svg_footer() == "</svg>"
+}

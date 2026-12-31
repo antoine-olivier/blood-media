@@ -1,0 +1,19 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test-vm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood v0.0.28
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz -o /tmp/blood.tar.gz
+          mkdir -p /tmp/blood
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood
+          find /tmp/blood -name blood -type f -exec dirname {} \; -quit >> "$GITHUB_PATH"
+      - name: Verify toolchain and run VM tests
+        run: |
+          blood --version
+          blood check
+          blood test --engine vm

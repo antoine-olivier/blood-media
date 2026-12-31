@@ -1,0 +1,7 @@
+*.wasm
+*.exe
+*.dll
+*.pdb
+.blood/
+target/
+
