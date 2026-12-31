@@ -16,7 +16,8 @@ priv fn pad_three_digits(value: i64) -> str {
     if clamped < 10 { "00$clamped" } else if clamped < 100 { "0$clamped" } else { "$clamped" }
 }
 
-pub fn format_srt_ms(timestamp_ms: i64) -> str {
+// Converts milliseconds to an SRT timestamp (`HH:MM:SS,mmm`), clamping negative values to 0.
+pub fn format_srt_timestamp(timestamp_ms: i64) -> str {
     let clamped_ms = if timestamp_ms < 0 { 0 } else { timestamp_ms }
     let hours = clamped_ms / MS_PER_HOUR
     let after_hours_ms = clamped_ms % MS_PER_HOUR
@@ -28,7 +29,7 @@ pub fn format_srt_ms(timestamp_ms: i64) -> str {
 }
 
 priv fn normalize_line_endings(text: str) -> str {
-    let normalized = "".clone()
+    let normalized = ""
     let chunk_start: u64 = 0
     let byte_index: u64 = 0
     let text_len = text.len()
@@ -56,39 +57,40 @@ priv fn normalize_line_endings(text: str) -> str {
     normalized
 }
 
-// Removes leading, trailing, and blank/whitespace-only lines so text cannot split an SRT cue.
-priv fn sanitize_cue_text(text: str) -> str {
+// Removes leading, trailing, and blank/whitespace-only lines so text cannot split an SRT block.
+priv fn remove_blank_lines(text: str) -> str {
     let normalized = normalize_line_endings(text)
-    let sanitized = "".clone()
+    let cleaned = ""
     let line_count: u64 = 0
     for raw_line in normalized.split("\n") {
         if raw_line.trim().len() > 0 {
             if line_count > 0 {
-                sanitized.push("\n")
+                cleaned.push("\n")
             }
-            sanitized.push(raw_line)
+            cleaned.push(raw_line)
             line_count += 1
         }
     }
-    sanitized
+    cleaned
 }
 
-pub fn srt_cue(index: i64, start_ms: i64, end_ms: i64, text: str) -> str {
-    let cue_index = if index < 1 { 1 } else { index }
+// Builds one numbered SRT subtitle block (`index`, timestamps, cleaned text, blank line).
+pub fn format_srt_subtitle(subtitle_number: i64, start_ms: i64, end_ms: i64, text: str) -> str {
+    let safe_number = if subtitle_number < 1 { 1 } else { subtitle_number }
     let clamped_start_ms = if start_ms < 0 { 0 } else { start_ms }
     let clamped_end_ms = if end_ms < clamped_start_ms { clamped_start_ms } else { end_ms }
-    let start_timestamp = format_srt_ms(clamped_start_ms)
-    let end_timestamp = format_srt_ms(clamped_end_ms)
-    let sanitized_text = sanitize_cue_text(text)
-    "$cue_index\n$start_timestamp --> $end_timestamp\n$sanitized_text\n\n"
+    let start_timestamp = format_srt_timestamp(clamped_start_ms)
+    let end_timestamp = format_srt_timestamp(clamped_end_ms)
+    let cleaned_text = remove_blank_lines(text)
+    "$safe_number\n$start_timestamp --> $end_timestamp\n$cleaned_text\n\n"
 }
 
-test "format srt timestamp and block blank-line cue injection" {
-    assert format_srt_ms(0) == "00:00:00,000"
-    assert format_srt_ms(3_661_234) == "01:01:01,234"
-    assert format_srt_ms(-50) == "00:00:00,000"
-    let cue = srt_cue(0, 2_000, 1_000, "\nLine1\n   \n2\r00:00:03,000 --> 00:00:04,000\n")
-    assert cue.starts_with("1\n00:00:02,000 --> 00:00:02,000\nLine1\n2\n")
-    assert !cue.contains("\n   \n")
-    assert cue.ends_with("\n\n")
+test "format srt timestamp and block blank-line splitting" {
+    assert format_srt_timestamp(0) == "00:00:00,000"
+    assert format_srt_timestamp(3_661_234) == "01:01:01,234"
+    assert format_srt_timestamp(-50) == "00:00:00,000"
+    let subtitle = format_srt_subtitle(0, 2_000, 1_000, "\nLine1\n   \n2\r00:00:03,000 --> 00:00:04,000\n")
+    assert subtitle.starts_with("1\n00:00:02,000 --> 00:00:02,000\nLine1\n2\n")
+    assert !subtitle.contains("\n   \n")
+    assert subtitle.ends_with("\n\n")
 }

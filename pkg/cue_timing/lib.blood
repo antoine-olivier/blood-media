@@ -2,8 +2,8 @@ namespace cue_timing
 
 priv const MS_PER_SECOND: i64 = 1_000
 
-// Overflow-safe duration (returns None if end_ms - start_ms exceeds i64::MAX).
-pub fn duration_ms(start_ms: i64, end_ms: i64) -> Option<i64> {
+// Returns elapsed milliseconds between `start_ms` and `end_ms` (0 if inverted, None on overflow).
+pub fn elapsed_ms(start_ms: i64, end_ms: i64) -> Option<i64> {
     if end_ms <= start_ms {
         return Option.Some(0)
     }
@@ -13,19 +13,19 @@ pub fn duration_ms(start_ms: i64, end_ms: i64) -> Option<i64> {
     Option.Some(end_ms - start_ms)
 }
 
-// Overflow-safe frame count decomposing both duration and fps by 1000.
-pub fn frames_at_fps(duration_ms: i64, fps: i64) -> Option<i64> {
-    if duration_ms <= 0 || fps <= 0 {
+// Returns the whole number of video frames for a duration in ms at a given fps (None on overflow).
+pub fn count_frames(duration_ms: i64, frames_per_second: i64) -> Option<i64> {
+    if duration_ms <= 0 || frames_per_second <= 0 {
         return Option.Some(0)
     }
     let whole_seconds = duration_ms / MS_PER_SECOND
     let remaining_ms = duration_ms % MS_PER_SECOND
-    if whole_seconds > std.i64.MAX / fps {
+    if whole_seconds > std.i64.MAX / frames_per_second {
         return Option.None
     }
-    let base_frames = whole_seconds * fps
-    let fps_thousands = fps / MS_PER_SECOND
-    let fps_remainder = fps % MS_PER_SECOND
+    let base_frames = whole_seconds * frames_per_second
+    let fps_thousands = frames_per_second / MS_PER_SECOND
+    let fps_remainder = frames_per_second % MS_PER_SECOND
     let extra_whole = remaining_ms * fps_thousands
     let extra_frac = (remaining_ms * fps_remainder) / MS_PER_SECOND
     if extra_whole > std.i64.MAX - extra_frac {
@@ -38,21 +38,21 @@ pub fn frames_at_fps(duration_ms: i64, fps: i64) -> Option<i64> {
     Option.Some(base_frames + fractional_frames)
 }
 
-test "duration and frame count handle normal and extreme boundaries" {
-    match duration_ms(1_000, 3_500) {
-        Option.Some(elapsed_ms) => assert elapsed_ms == 2_500,
+test "elapsed ms and frame count handle normal and extreme boundaries" {
+    match elapsed_ms(1_000, 3_500) {
+        Option.Some(ms) => assert ms == 2_500,
         Option.None => assert false,
     }
-    match duration_ms(std.i64.MIN, 1) {
+    match elapsed_ms(std.i64.MIN, 1) {
         Option.Some(_) => assert false,
         Option.None => assert true,
     }
-    match frames_at_fps(2_000, 60) {
-        Option.Some(frame_count) => assert frame_count == 120,
+    match count_frames(2_000, 60) {
+        Option.Some(frames) => assert frames == 120,
         Option.None => assert false,
     }
-    match frames_at_fps(2, std.i64.MAX) {
-        Option.Some(frame_count) => assert frame_count == 18_446_744_073_709_551,
+    match count_frames(2, std.i64.MAX) {
+        Option.Some(frames) => assert frames == 18_446_744_073_709_551,
         Option.None => assert false,
     }
 }

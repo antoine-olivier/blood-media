@@ -7,9 +7,9 @@ priv const ASCII_APOSTROPHE: u8 = 39
 priv const ASCII_LESS_THAN: u8 = 60
 priv const ASCII_GREATER_THAN: u8 = 62
 
-// UTF-8-safe XML attribute escaping (strips control bytes < 0x20).
-pub fn escape_xml_attr(value: str) -> str {
-    let escaped = "".clone()
+// Escapes XML attribute values safely for UTF-8 and drops control bytes (< 0x20).
+pub fn escape_xml_attribute(value: str) -> str {
+    let escaped = ""
     let chunk_start: u64 = 0
     let byte_index: u64 = 0
     let value_len = value.len()
@@ -36,28 +36,31 @@ pub fn escape_xml_attr(value: str) -> str {
     escaped
 }
 
-pub fn svg_header(width: i64, height: i64) -> str {
+// Opens an `<svg>` root element, clamping negative dimensions to 0.
+pub fn open_svg(width: i64, height: i64) -> str {
     let safe_width = if width < 0 { 0 } else { width }
     let safe_height = if height < 0 { 0 } else { height }
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $safe_width $safe_height\" width=\"$safe_width\" height=\"$safe_height\">"
 }
 
-pub fn rect_elem(x: i64, y: i64, width: i64, height: i64, fill: str) -> str {
+// Builds a `<rect>` SVG element with escaped fill color and non-negative size.
+pub fn svg_rectangle(x: i64, y: i64, width: i64, height: i64, fill_color: str) -> str {
     let safe_width = if width < 0 { 0 } else { width }
     let safe_height = if height < 0 { 0 } else { height }
-    let escaped_fill = escape_xml_attr(fill)
+    let escaped_fill = escape_xml_attribute(fill_color)
     "<rect x=\"$x\" y=\"$y\" width=\"$safe_width\" height=\"$safe_height\" fill=\"$escaped_fill\"/>"
 }
 
-pub fn svg_footer() -> str {
+// Closes an `<svg>` root element.
+pub fn close_svg() -> str {
     "</svg>"
 }
 
 test "svg escapes xml attributes and clamps negative sizes" {
-    let header = svg_header(-10, 1920)
+    let header = open_svg(-10, 1920)
     assert header.contains("viewBox=\"0 0 0 1920\"")
-    let rect = rect_elem(0, 0, -5, 50, "\"/><script>alert(1)</script>")
+    let rect = svg_rectangle(0, 0, -5, 50, "\"/><script>alert(1)</script>")
     assert !rect.contains("<script>")
     assert rect.contains("&quot;/&gt;&lt;script&gt;")
-    assert svg_footer() == "</svg>"
+    assert close_svg() == "</svg>"
 }
